@@ -17,6 +17,7 @@ android {
     defaultConfig {
         applicationId = "com.gregmarte.skanda"
         minSdk = 36
+        //noinspection OldTargetApi
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
