@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val assetManager = assets
-        val folders = listOf("level1", "lunar", "solar")
+        val folders = listOf("level1", "lunar", "solar", "level0")
         setContent {
             var selectedFolder by remember { mutableStateOf(folders.first()) }
             var images by remember { mutableStateOf(listOf<String>()) }
@@ -124,10 +124,10 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(Color.Black) // Black background for full screen
                         .pointerInput(Unit) {
-                            detectTransformGestures { centroid, pan, zoom, _rotation ->
+                            detectTransformGestures { _, pan, zoom, rotation ->
                                 scale = (scale * zoom).coerceIn(0.5f, 5f)
                                 offset += pan * scale
-                                fullScreenRotation += _rotation
+                                fullScreenRotation += rotation
                             }
                         }
                         .pointerInput(Unit) {
