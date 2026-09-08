@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -215,6 +216,9 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(selectedFolder, selectedImage) {
                 selectedImage?.let { image ->
+                    if (image !in listAssetNames(assetManager, selectedFolder)) {
+                        return@LaunchedEffect
+                    }
                     selectedBitmap = null
                     loadedImage = null
                     selectedBitmap = loadAssetBitmap(assetManager, selectedFolder, image)
@@ -299,6 +303,7 @@ private fun AppBottomBar(
                 Text(
                     text = if (isToday(homeDate, today)) "tomorrow" else "today",
                     modifier = Modifier
+                        .testTag("home-date-toggle")
                         .clickable(onClick = onDateToggle)
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 )
@@ -308,12 +313,14 @@ private fun AppBottomBar(
             NavigationBarItem(
                 selected = currentView == AppView.HOME,
                 onClick = { onViewSelected(AppView.HOME) },
+                modifier = Modifier.testTag("home-tab"),
                 icon = { Text("H") },
                 label = { Text("Home") }
             )
             NavigationBarItem(
                 selected = currentView == AppView.LIST,
                 onClick = { onViewSelected(AppView.LIST) },
+                modifier = Modifier.testTag("list-tab"),
                 icon = { Text("L") },
                 label = { Text("List") }
             )
@@ -334,6 +341,7 @@ private fun FullScreenImageView(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .testTag("fullscreen-image")
             .background(Color.Black)
             .pointerInput(Unit) {
                 detectTransformGestures { _, pan, zoom, gestureRotation ->
@@ -403,6 +411,7 @@ private fun ColumnScope.HomeBitmap(
         bitmap = image.bitmap.asImageBitmap(),
         contentDescription = image.name,
         modifier = Modifier
+                    .testTag("home-image-${image.name}")
             .fillMaxWidth(HOME_IMAGE_WIDTH_FRACTION)
             .weight(1f)
             .padding(vertical = HOME_IMAGE_VERTICAL_PADDING)
@@ -432,7 +441,10 @@ private fun ListView(
         )
         Spacer(Modifier.height(16.dp))
         Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-            Button(onClick = { expanded = true }) {
+            Button(
+                onClick = { expanded = true },
+                modifier = Modifier.testTag("folder-selector")
+            ) {
                 Text(selectedFolder)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -469,6 +481,7 @@ private fun ListImageRow(
         text = image,
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (isSelected) Modifier.testTag("selected-list-image") else Modifier)
             .heightIn(min = LIST_ROW_MIN_HEIGHT)
             .background(
                 if (isSelected) {
