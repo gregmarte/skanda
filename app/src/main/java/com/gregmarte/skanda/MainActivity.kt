@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
@@ -29,6 +30,10 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import androidx.compose.ui.platform.LocalLocale
 
+private enum class AppView {
+    HOME,
+    LIST
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,103 +90,188 @@ class MainActivity : ComponentActivity() {
         val solarWords = solarEnergy.split(" ", limit = 2)
         val combinedEnergy = "${solarWords.first()} $lunarEnergy ${solarWords.last()}"
         setContent {
+            var currentView by remember { mutableStateOf(AppView.HOME) }
+            var homeDate by remember { mutableStateOf(LocalDate.now()) }
             var selectedFolder by remember { mutableStateOf(folders.first()) }
             var images by remember { mutableStateOf(listOf<String>()) }
             var selectedImage by remember { mutableStateOf<String?>(null) }
             var bitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+            var homeImage by remember { mutableStateOf<String?>(null) }
+            var homeBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+            var homeSolarImage by remember { mutableStateOf<String?>(null) }
+            var homeSolarBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+            var homeLunarImage by remember { mutableStateOf<String?>(null) }
+            var homeLunarBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
             var showFullScreenImage by remember { mutableStateOf(false) }
+            var fullScreenImage by remember { mutableStateOf<String?>(null) }
+            var fullScreenBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+            var loadedImage by remember { mutableStateOf<String?>(null) }
+            var openImageWhenLoaded by remember { mutableStateOf(false) }
+            var isInitialFolderLoad by remember { mutableStateOf(true) }
+
+            val homeSolarEnergyNumber = Math.floorMod(
+                homeDate.toEpochDay() - LocalDate.of(2026, 8, 27).toEpochDay(),
+                20L
+            ).toInt() + 1
+            val homeLunarEnergyNumber = Math.floorMod(
+                homeDate.toEpochDay() - LocalDate.of(2026, 8, 27).toEpochDay(),
+                13L
+            ).toInt() + 1
+            val homeSolarEnergy = solarEnergyMap.getValue(homeSolarEnergyNumber)
+            val homeLunarEnergy = lunarEnergyMap.getValue(homeLunarEnergyNumber)
+            val homeSolarWords = homeSolarEnergy.split(" ", limit = 2)
+            val homeCombinedEnergy =
+                "${homeSolarWords.first()} $homeLunarEnergy ${homeSolarWords.last()}"
 
             LaunchedEffect(selectedFolder) {
                 images = assetManager.list(selectedFolder)?.toList() ?: emptyList()
-                selectedImage = null
+                selectedImage = if (isInitialFolderLoad && selectedFolder == "level1") {
+                    val imagePrefix = "%02d-".format(solarEnergyNumber)
+                    images.firstOrNull { image -> image.startsWith(imagePrefix) }
+                } else {
+                    null
+                }
+                if (isInitialFolderLoad && selectedFolder == "level1") {
+                    homeImage = selectedImage
+                }
                 bitmap = null
+                loadedImage = null
+                isInitialFolderLoad = false
             }
 
-            LaunchedEffect(selectedImage) {
-                selectedImage?.let {
-                    val input = assetManager.open("$selectedFolder/$it")
-                    bitmap = BitmapFactory.decodeStream(input)
+            LaunchedEffect(homeDate) {
+                homeBitmap = null
+                homeSolarBitmap = null
+                homeLunarBitmap = null
+                val imagePrefix = "%02d-".format(homeSolarEnergyNumber)
+                val levelImages = assetManager.list("level1")?.toList() ?: emptyList()
+                val levelImage = levelImages.firstOrNull { it.startsWith(imagePrefix) }
+                homeImage = levelImage
+                homeBitmap = levelImage?.let {
+                    val input = assetManager.open("level1/$it")
+                    val loadedBitmap = BitmapFactory.decodeStream(input)
                     input.close()
+                    loadedBitmap
+                }
+                val solarImages = assetManager.list("solar")?.toList() ?: emptyList()
+                val solarImage = solarImages.firstOrNull { it.startsWith(imagePrefix) }
+                homeSolarImage = solarImage
+                homeSolarBitmap = solarImage?.let {
+                    val input = assetManager.open("solar/$it")
+                    val loadedBitmap = BitmapFactory.decodeStream(input)
+                    input.close()
+                    loadedBitmap
+                }
+                val lunarPrefix = "%02d-".format(homeLunarEnergyNumber)
+                val lunarImages = assetManager.list("lunar")?.toList() ?: emptyList()
+                val lunarImage = lunarImages.firstOrNull { it.startsWith(lunarPrefix) }
+                homeLunarImage = lunarImage
+                homeLunarBitmap = lunarImage?.let {
+                    val input = assetManager.open("lunar/$it")
+                    val loadedBitmap = BitmapFactory.decodeStream(input)
+                    input.close()
+                    loadedBitmap
                 }
             }
 
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Header space - this creates padding at the top of the screen
-                Spacer(Modifier.height(64.dp))
+            LaunchedEffect(selectedFolder, selectedImage) {
+                selectedImage?.let { image ->
+                    bitmap = null
+                    loadedImage = null
+                    val input = assetManager.open("$selectedFolder/$image")
+                    val loadedBitmap = BitmapFactory.decodeStream(input)
+                    input.close()
+                    bitmap = loadedBitmap
+                    loadedImage = image
+                }
+            }
 
-                // Today's Solar Lunar energy
-                Text(
-                    text = LocalDate.now().format(
-                        DateTimeFormatter.ofPattern("EEEE")
-                            .withLocale(LocalLocale.current.platformLocale)
-                    )
-                )
-                Text(
-                    text = LocalDate.now().format(
-                        DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)
-                            .withLocale(LocalLocale.current.platformLocale)
-                    )
-                )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = combinedEnergy,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(16.dp))
+            LaunchedEffect(openImageWhenLoaded, loadedImage) {
+                if (openImageWhenLoaded && selectedImage == loadedImage && bitmap != null) {
+                    fullScreenImage = selectedImage
+                    fullScreenBitmap = bitmap
+                    showFullScreenImage = true
+                    openImageWhenLoaded = false
+                }
+            }
 
-                // Folder selector
-                var expanded by remember { mutableStateOf(false) }
-                Box (
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                ) {
-                    Button(onClick = { expanded = true }) {
-                        Text(selectedFolder)
-                    }
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        folders.forEach { folder ->
-                            DropdownMenuItem(
-                                text = { Text(folder) },
-                                onClick = {
-                                    selectedFolder = folder
-                                    expanded = false
-                                }
+            Scaffold(
+                bottomBar = {
+                    Column {
+                        if (currentView == AppView.HOME) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Text(
+                                    text = if (homeDate == LocalDate.now()) "tomorrow" else "today",
+                                    modifier = Modifier
+                                        .clickable {
+                                            homeDate = if (homeDate == LocalDate.now()) {
+                                                LocalDate.now().plusDays(1)
+                                            } else {
+                                                LocalDate.now()
+                                            }
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                )
+                            }
+                        }
+                        NavigationBar {
+                            NavigationBarItem(
+                                selected = currentView == AppView.HOME,
+                                onClick = { currentView = AppView.HOME },
+                                icon = { Text("H") },
+                                label = { Text("Home") }
+                            )
+                            NavigationBarItem(
+                                selected = currentView == AppView.LIST,
+                                onClick = { currentView = AppView.LIST },
+                                icon = { Text("L") },
+                                label = { Text("List") }
                             )
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                // Image list
-                LazyColumn(
-                    Modifier
-                        .height(150.dp)
-                        .padding(start = 16.dp)
-                ) {
-                    items(images) { image ->
-                        Text(
-                            image,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedImage = image }
-                                .padding(8.dp)
-                        )
-                    }
-                }
-
-                // Image display
-                bitmap?.let {
-                    Image(
-                        bitmap = it.asImageBitmap(),
-                        contentDescription = selectedImage,
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .rotate(90f)
-                            .clickable { showFullScreenImage = true }
+            ) { contentPadding ->
+                when (currentView) {
+                    AppView.HOME -> HomeView(
+                        date = homeDate,
+                        combinedEnergy = homeCombinedEnergy,
+                        bitmap = homeBitmap,
+                        selectedImage = homeImage,
+                        onImageClick = {
+                            fullScreenImage = homeImage
+                            fullScreenBitmap = homeBitmap
+                            showFullScreenImage = true
+                        },
+                        solarBitmap = homeSolarBitmap,
+                        solarImage = homeSolarImage,
+                        onSolarImageClick = {
+                            fullScreenImage = homeSolarImage
+                            fullScreenBitmap = homeSolarBitmap
+                            showFullScreenImage = true
+                        },
+                        lunarBitmap = homeLunarBitmap,
+                        lunarImage = homeLunarImage,
+                        onLunarImageClick = {
+                            fullScreenImage = homeLunarImage
+                            fullScreenBitmap = homeLunarBitmap
+                            showFullScreenImage = true
+                        },
+                        modifier = Modifier.padding(contentPadding)
+                    )
+                    AppView.LIST -> ListView(
+                        folders = folders,
+                        selectedFolder = selectedFolder,
+                        onFolderSelected = { selectedFolder = it },
+                        images = images,
+                        selectedImage = selectedImage,
+                        onImageSelected = {
+                            selectedImage = it
+                            openImageWhenLoaded = true
+                        },
+                        modifier = Modifier.padding(contentPadding)
                     )
                 }
             }
@@ -217,8 +307,8 @@ class MainActivity : ComponentActivity() {
                     contentAlignment = Alignment.Center // Center the image within the Box
                 ) {
                     Image(
-                        bitmap = bitmap!!.asImageBitmap(), // Use !! since we know bitmap is not null here
-                        contentDescription = selectedImage,
+                        bitmap = fullScreenBitmap!!.asImageBitmap(),
+                        contentDescription = fullScreenImage,
                         modifier = Modifier
                             .fillMaxSize() // Make image fill the full screen box
                             .graphicsLayer {
@@ -230,6 +320,137 @@ class MainActivity : ComponentActivity() {
                             }
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeView(
+    date: LocalDate,
+    combinedEnergy: String,
+    bitmap: android.graphics.Bitmap?,
+    selectedImage: String?,
+    onImageClick: () -> Unit,
+    solarBitmap: android.graphics.Bitmap?,
+    solarImage: String?,
+    onSolarImageClick: () -> Unit,
+    lunarBitmap: android.graphics.Bitmap?,
+    lunarImage: String?,
+    onLunarImageClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.height(64.dp))
+        Text(
+            text = date.format(
+                DateTimeFormatter.ofPattern("EEEE")
+                    .withLocale(LocalLocale.current.platformLocale)
+            )
+        )
+        Text(
+            text = date.format(
+                DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)
+                    .withLocale(LocalLocale.current.platformLocale)
+            )
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(combinedEnergy, fontWeight = FontWeight.Bold)
+        bitmap?.let {
+            Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = selectedImage,
+                modifier = Modifier
+                    .fillMaxWidth(0.7f)
+                    .weight(1f)
+                    .padding(vertical = 8.dp)
+                    .clickable(onClick = onImageClick),
+                contentScale = ContentScale.Fit
+            )
+        }
+        solarBitmap?.let {
+            Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = solarImage,
+                modifier = Modifier
+                    .fillMaxWidth(0.7f)
+                    .weight(1f)
+                    .padding(vertical = 8.dp)
+                    .clickable(onClick = onSolarImageClick),
+                contentScale = ContentScale.Fit
+            )
+        }
+        lunarBitmap?.let {
+            Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = lunarImage,
+                modifier = Modifier
+                    .fillMaxWidth(0.7f)
+                    .weight(1f)
+                    .padding(vertical = 8.dp)
+                    .clickable(onClick = onLunarImageClick),
+                contentScale = ContentScale.Fit
+            )
+        }
+    }
+}
+
+@Composable
+private fun ListView(
+    folders: List<String>,
+    selectedFolder: String,
+    onFolderSelected: (String) -> Unit,
+    images: List<String>,
+    selectedImage: String?,
+    onImageSelected: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Spacer(Modifier.height(32.dp))
+        Text(
+            text = "List",
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+        Spacer(Modifier.height(16.dp))
+        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Button(onClick = { expanded = true }) {
+                Text(selectedFolder)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                folders.forEach { folder ->
+                    DropdownMenuItem(
+                        text = { Text(folder) },
+                        onClick = {
+                            onFolderSelected(folder)
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+        LazyColumn(modifier = Modifier.fillMaxWidth()) {
+            items(images) { image ->
+                Text(
+                    image,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .background(
+                            if (image == selectedImage) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                Color.Transparent
+                            }
+                        )
+                        .clickable { onImageSelected(image) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                )
             }
         }
     }
